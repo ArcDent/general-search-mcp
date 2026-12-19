@@ -2,6 +2,7 @@
 // configured as one comma-separated FIRECRAWL_API_KEY.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import axios from "axios";
 import { JOB_ID, replies, startFakeFirecrawl } from "./fake-firecrawl.mjs";
 
 const fake = await startFakeFirecrawl();
@@ -31,6 +32,33 @@ test("scrape moves to key #2 when key #1 gets 402", async () => {
   assert.deepEqual(fake.requests.map((r) => r.auth), [ONE, TWO]);
 });
 
+test("scrape reports a 408 without waiting, retrying or showing a job id", { timeout: 4_000 }, async () => {
+  const crawl = await load();
+  fake.setRoute(() => replies.scrapeTimeout);
+  const result = await crawl.scrape({ url: "https://example.com/slow.pdf" });
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, "Firecrawl scrape error: Request timed out");
+  assert.equal(fake.requests.length, 1);
+});
+
+test("scrape adds five seconds to the timeout only on the client", async (t) => {
+  const crawl = await load();
+  const adapter = axios.defaults.adapter;
+  t.after(() => { axios.defaults.adapter = adapter; });
+  let request;
+  axios.defaults.adapter = (config) => {
+    request = config;
+    return axios.getAdapter(adapter)(config);
+  };
+  fake.setRoute(() => replies.scraped);
+  const result = await crawl.scrape({ url: "https://example.com", timeout: 10_000 });
+  assert.equal(result.isError, undefined);
+  assert.equal(request.timeout, 15_000);
+  const body = JSON.parse(request.data);
+  assert.equal(body.timeout, 10_000);
+  assert.ok(!("autoResume" in body));
+});
+
 test("crawl restarts under key #2 when starting with key #1 gets 429", async () => {
   const crawl = await load();
   fake.setRoute(({ method, auth }) => {
@@ -56,6 +84,14 @@ test("crawl never starts a second job when polling gets 402", async () => {
   fake.setRoute(() => replies.scraped);
   await crawl.scrape({ url: "https://example.com" });
   assert.equal(fake.requests[0].auth, TWO);
+});
+
+test("a self-hosted instance is not asked again without a key", async () => {
+  const crawl = await load();
+  fake.setRoute(() => replies.paymentRequired);
+  const result = await crawl.scrape({ url: "https://example.com" });
+  assert.equal(result.isError, true);
+  assert.deepEqual(fake.requests.map((r) => r.auth), [ONE, TWO]);
 });
 
 test("the raw comma-separated key list never reaches Firecrawl", () => {

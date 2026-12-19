@@ -10,7 +10,8 @@
  * FIRECRAWL_API_KEY / FIRECRAWL_API_URL from the environment; we pass them
  * explicitly so credential handling stays in one place. With several keys,
  * each request goes through the key pool, which moves to the next key when
- * Firecrawl rejects the current one (401/402/429).
+ * Firecrawl rejects the current one (401/402/429). When no key works, `scrape`
+ * falls back to the cloud's free access; `crawl` and `map` have none.
  */
 import { Firecrawl } from "@mendable/firecrawl-js";
 import {
@@ -19,7 +20,7 @@ import {
   FIRECRAWL_API_URL,
   KEY_ROTATION,
 } from "../config.js";
-import { KeyPool, type KeyFailure } from "../keys.js";
+import { KeyPool, keyRejected, type KeyFailure } from "../keys.js";
 import {
   cleanParams,
   textResult,
@@ -31,6 +32,8 @@ import {
 
 const clients = new Map<string, Firecrawl>();
 const pool = new KeyPool("Firecrawl", FIRECRAWL_API_KEYS, KEY_ROTATION);
+/** Whether `scrape` can do without its keys: only the cloud has free access. */
+const FREE_SCRAPE = FIRECRAWL_API_KEYS.length > 0 && FIRECRAWL_API_URL === "";
 
 /**
  * One SDK client per key ("" when keyless or self-hosted without a key).
@@ -56,21 +59,25 @@ function firecrawlFailure(error: unknown): KeyFailure | undefined {
   return typeof status === "number" ? { status } : undefined;
 }
 
-/** The crawl job id the SDK attaches to errors raised after the job started. */
+/** The job id on an SDK error: the crawl being polled, or one copied from Firecrawl's reply. */
 function jobIdOf(error: unknown): string | undefined {
   const jobId = (error as { jobId?: unknown } | null)?.jobId;
   return typeof jobId === "string" ? jobId : undefined;
 }
 
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function firecrawlError(where: string, error: unknown): ToolResult {
-  const message = error instanceof Error ? error.message : String(error);
-  const jobId = jobIdOf(error);
+  // Scrape errors carry a job id too, but no tool can do anything with it.
+  const jobId = where === "crawl" ? jobIdOf(error) : undefined;
   const hint = CRAWL_KEYLESS
     ? "\nHint: the crawl layer is running keyless. Set FIRECRAWL_API_KEY (get one free at https://firecrawl.dev) or FIRECRAWL_API_URL for a self-hosted instance."
     : "";
   return textResult(
     pool.redact(
-      `Firecrawl ${where} error${jobId ? ` (job ${jobId})` : ""}: ${message}${hint}`,
+      `Firecrawl ${where} error${jobId ? ` (job ${jobId})` : ""}: ${messageOf(error)}${hint}`,
     ),
     true,
   );
@@ -313,17 +320,26 @@ function formatMap(data: {
 // ---------------------------------------------------------------------------
 
 const handleScrape: ToolHandler = async (args) => {
+  const { url, ...rest } = args;
+  // Without autoResume: false the SDK keeps asking for a slow document for up to
+  // 20 minutes, longer than most MCP clients wait for a tool.
+  const options = { ...cleanParams(rest), autoResume: false };
+  // Cast at the SDK boundary: options are validated by Firecrawl server-side.
+  const scrape = async (key: string) =>
+    formatScrape((await client(key).scrape(String(url), options as never)) as FcDocument);
   try {
-    const { url, ...rest } = args;
-    const options = cleanParams(rest);
-    // Cast at the SDK boundary: options are validated by Firecrawl server-side.
-    const doc = await pool.run(
-      (key) => client(key).scrape(String(url), options as never),
-      firecrawlFailure,
-    );
-    return textResult(formatScrape(doc as FcDocument));
+    return textResult(await pool.run(scrape, firecrawlFailure));
   } catch (error) {
-    return firecrawlError("scrape", error);
+    if (!FREE_SCRAPE || !keyRejected(error, firecrawlFailure(error))) {
+      return firecrawlError("scrape", error);
+    }
+    const reason = messageOf(error);
+    try {
+      const page = await scrape("");
+      return textResult(pool.redact(`Note: Firecrawl: ${reason}. Scraped without a key instead.\n`) + page);
+    } catch (freeError) {
+      return firecrawlError("scrape", new Error(`${reason}\nWithout a key: ${messageOf(freeError)}`));
+    }
   }
 };
 
@@ -334,7 +350,8 @@ const handleCrawl: ToolHandler = async (args) => {
     // A crawl job belongs to the key that started it. Errors raised while
     // polling carry the job id: they still bench the key, but never restart
     // the job under another key, which would run and bill the crawl twice.
-    // Relies on SdkError.jobId (checked against SDK 4.35.0).
+    // Relies on SdkError.jobId (checked against SDK 4.61.0): the SDK also copies
+    // one from an error reply, but Firecrawl sends none when it turns down a key.
     const job = await pool.run(
       (key) => client(key).crawl(String(url), options as never),
       (error) => {

@@ -2,6 +2,10 @@
 status: accepted
 ---
 
+> Since 2026-12-18 the Search Layer asks Exa first and Tavily second, see
+> [ADR-0003](0003-search-layer-on-exa.md) and
+> [ADR-0004](0004-fall-back-from-exa-to-tavily.md). The decision below still holds.
+
 # Unify search and crawl by reimplementing, not proxying
 
 gsearch exposes a Search Layer (Tavily) and a Crawl Layer (Firecrawl)
