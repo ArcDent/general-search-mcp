@@ -1,50 +1,85 @@
 # 工具参数
 
-gsearch 提供 5 个工具：`search`、`extract` 由 Tavily 提供，`scrape`、`crawl`、`map` 由 Firecrawl 提供。
+gsearch 提供 6 个工具：`search`、`extract` 先用 Exa，不行再用 Tavily；`research` 由 Exa 提供；`scrape`、`crawl`、`map` 由 Firecrawl 提供。
 
 | 工具 | 做什么 | 必填参数 |
 |:-----|:-------|:---------|
-| [`search`](#search) | 联网搜索，返回排好序的标题、链接和摘要 | `query` |
-| [`extract`](#extract) | 读取一个或多个已知网址的正文 | `urls` |
+| [`search`](#search) | 联网搜索，返回排好序的标题、链接、日期和相关段落 | `query` |
+| [`extract`](#extract) | 读取一个或多个已知网址的正文，也可以只取指定的字段 | `urls` |
+| [`research`](#research) | 多步调研，返回答案和来源 | `query` 或 `runId` |
 | [`scrape`](#scrape) | 把一个已知页面抓成 markdown 等格式 | `url` |
 | [`crawl`](#crawl) | 从一个网址出发抓取整站，等抓取作业结束再返回 | `url` |
 | [`map`](#map) | 列出站点下能找到的网址，不抓正文 | `url` |
 
-不填 key 时哪些工具能用，见[配置说明](configuration.md#不填-key-会怎样)。
+不填 key 时哪些工具能用、什么时候会换到 Tavily，见[配置说明](configuration.md#不填-key-会怎样)。
 
 ## 怎么选
 
 - 不知道答案在哪：用 `search`
-- 已经有网址，读一两页：`extract` 一次能读多个网址；`scrape` 只抓一个页面，但可以去掉导航和页脚、等动态内容加载完再抓
+- 已经有网址：`extract` 一次能读多个网址，也能按字段抽取；`scrape` 只抓一个页面，但可以去掉导航和页脚、等动态内容加载完再抓
+- 要查很多来源才能回答，或者要列一份清单：用 `research`，每次调研单独收费
 - 要抓一整个站：先用 `map` 看看有哪些页面，再用 `crawl` 加上 `includePaths` 限定路径批量抓
 
 ## search
 
 | 参数 | 默认值 | 说明 |
 |:-----|:-------|:-----|
-| `query` | 必填 | 搜索词 |
-| `search_depth` | `basic` | `advanced` 搜得更全，`fast`、`ultra-fast` 返回更快 |
-| `topic` | `general` | `general` 或 `news` |
-| `time_range` | 不限 | `day`、`week`、`month`、`year`，从今天往前算 |
-| `start_date`、`end_date` | 不限 | 只要这个日期之后或之前的结果，格式 `YYYY-MM-DD` |
-| `max_results` | `5` | 返回几条，1 到 20 |
-| `include_domains`、`exclude_domains` | 不限 | 只看这些域名，或排除这些域名 |
-| `country` | 不限 | 优先某个国家的结果，写英文全称，如 `Japan`；只在 `topic` 为 `general` 时生效 |
-| `include_raw_content` | `false` | 附上每条结果的网页正文 |
-| `include_images` | `false` | 附上相关图片 |
-| `include_image_descriptions` | `false` | 附上相关图片和图片说明 |
-| `include_favicon` | `false` | 附上每条结果的站点图标 |
+| `query` | 必填 | 用自然语言写要找什么，来源类型和时间也写在这里，如「本周关于某某的新闻报道」 |
+| `objective` | 无 | 这次搜索的目标：哪些内容该排在前面、哪些要排除、要找哪些事实。只影响排序，只有带 key 的 Exa 会用 |
+| `type` | `auto` | `lite` 更快更便宜，但只查缓存；`deep` 分几步搜，适合难找的问题，通常要 3 到 15 秒，没有 key 时多半用不了 |
+| `numResults` | `5` | 返回几条，1 到 20。超过 10 条的部分，Exa 每条多收 $0.001 |
+| `includeDomains`、`excludeDomains` | 不限 | 只看或排除这些域名，可以带路径，如 `github.com/nodejs` |
+| `startPublishedDate`、`endPublishedDate` | 不限 | 只要这个日期之后或之前发布的网页，格式 `YYYY-MM-DD`。没有发布日期的网页会全部去掉，所以一般把时间写进 `query` 更合适 |
+| `userLocation` | 不限 | 优先某个国家的结果，写两位国家代码，如 `JP`。只影响排序，Tavily 不用 |
+| `text` | `false` | 附上每条结果的网页正文 |
 
 ## extract
 
 | 参数 | 默认值 | 说明 |
 |:-----|:-------|:-----|
-| `urls` | 必填 | 要读取的网址列表 |
-| `extract_depth` | `basic` | 有防护的站点、表格、嵌入内容用 `advanced` |
-| `format` | `markdown` | `markdown` 或 `text` |
-| `query` | 无 | 按和这句话的相关程度给正文片段重新排序 |
-| `include_images` | `false` | 附上页面里的图片 |
-| `include_favicon` | `false` | 附上站点图标 |
+| `urls` | 必填 | 要读取的网址，一次最多 100 个，可以是 PDF |
+| `query` | 无 | 只返回和这个问题相关的段落，不返回全文 |
+| `schema` | 无 | 要抽取哪些字段，用 JSON Schema 写。每个网页返回一份 JSON，不返回正文；同时给了 `query` 时，按它的意思来抽 |
+| `maxAgeHours` | 无 | 最多接受多少小时前的缓存，0 到 720，`0` 表示现抓。不填时只要有缓存就用，不管多旧 |
+
+`schema` 和 `maxAgeHours` 只有带 key 的 Exa 能用。每个网页都会注明来自哪一家，Exa 带 key 时还会注明是缓存还是现抓。
+
+按字段抽取的例子，从一个页面里取出标题和版本号：
+
+```json
+{
+  "urls": ["https://nodejs.org/en/about/previous-releases"],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "pageTitle": { "type": "string" },
+      "ltsVersions": { "type": "array", "items": { "type": "string" } }
+    }
+  }
+}
+```
+
+Exa 读不到的网页会交给 Tavily，两家都读不到的，连同原因列在返回内容的 `Failed URLs` 里。2026-12-19 实测了一批难读的站点，每个站点试了 2 到 6 篇：
+
+| 站点 | 结果 |
+|:-----|:-----|
+| 知乎专栏、CSDN、X | 主要靠 Tavily，Exa 大多读不到 |
+| 知乎问答 | Exa 读不到；Tavily 多数返回乱码，因为网站用特殊字体打乱了汉字 |
+| ResearchGate | 两家都读不到，可以换 `scrape` |
+| Reddit、百度贴吧 | 都读不到，`scrape` 也不行 |
+
+## research
+
+| 参数 | 默认值 | 说明 |
+|:-----|:-------|:-----|
+| `query` | 和 `runId` 二选一 | 用自然语言写要调研什么 |
+| `effort` | `low` | 投入多少，按次收固定价格：`minimal` $0.012、`low` $0.025、`medium` $0.10、`high` $0.50 |
+| `outputSchema` | 无 | 结果要哪些字段，用 JSON Schema 写，返回 JSON。适合列清单 |
+| `runId` | 无 | 继续等一个没跑完的任务，不会另外收费。给了它，其他参数都不起作用 |
+
+`research` 需要 key，一次调用最多等 45 秒。没跑完时会返回任务编号，AI 再调一次 `research`、只传 `runId` 就能接着等。重新传 `query` 会新建一个任务，再收一次费。
+
+上面的价格是 2026-12-18 查的，以 [Exa 官网](https://exa.ai/docs/admin/pricing)为准。
 
 ## scrape
 
@@ -93,10 +128,11 @@ gsearch 提供 5 个工具：`search`、`extract` 由 Tavily 提供，`scrape`�
 
 | 工具 | 上限 |
 |:-----|:-----|
-| `search` | 开了 `include_raw_content` 时，每条结果的正文最多 4000 字符 |
+| `search` | Exa 的相关段落合计约为「条数 × 1000 字符」，按相关程度分给各条，不另外注明；Tavily 的每条约 1000 到 2000 字符。开了 `text` 时，每条结果的正文最多 4000 字符 |
 | `extract` | 每个网址最多 12000 字符 |
+| `research` | 最多 20000 字符 |
 | `scrape` | 最多 20000 字符 |
 | `crawl` | 最多列出 40 页，每页最多 1500 字符；`limit` 超过 40 时，多抓的页面不会显示 |
 | `map` | 最多列出 300 个网址 |
 
-在仓库目录运行 `npm run list-tools` 可以列出全部工具和它们的英文说明。
+在终端运行 `npx -y @arcdent/gsearch --list-tools` 可以列出全部工具和它们的英文说明。

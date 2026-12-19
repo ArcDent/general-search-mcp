@@ -2,7 +2,7 @@
 
 # gsearch
 
-**一个服务配齐联网搜索和网页抓取，只留 5 个最常用的工具**
+**一个服务配齐联网搜索、网页抓取和多步调研，只留 6 个常用工具**
 
 ![Node](https://img.shields.io/badge/Node.js-%3E%3D20-339933?logo=nodedotjs&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-stdio-8A2BE2)
@@ -14,8 +14,9 @@
 
 | 你对 AI 说 | 它会调用 | 由谁提供 |
 |:-----------|:---------|:---------|
-| 「查一下最近关于某某的新闻」 | `search`：联网搜索 | Tavily |
-| 「读一下这几个网页 https://...」 | `extract`：读取已知网址的正文 | Tavily |
+| 「查一下最近关于某某的新闻」 | `search`：联网搜索 | Exa，Tavily 后备 |
+| 「读一下这几个网页 https://...」 | `extract`：读取已知网址的正文，也可以只取指定的字段 | Exa，Tavily 后备 |
+| 「列出 10 家做某某的公司，附上官网和融资情况」 | `research`：多步调研，给出答案和来源 | Exa |
 | 「把这个页面转成 markdown」 | `scrape`：抓取单个网页 | Firecrawl |
 | 「这个文档站都有哪些页面？」 | `map`：列出站点的网址 | Firecrawl |
 | 「把这个文档站的教程部分都抓下来」 | `crawl`：批量抓取多个页面 | Firecrawl |
@@ -26,24 +27,23 @@
 - 一个支持 MCP 的客户端，比如 Claude Code、Cursor、Claude Desktop
 - API key 可以先不准备，搜索功能不填 key 也能试
 
-## 第 1 步：下载并安装
+## 第 1 步：先在终端跑一次
 
 ```bash
-git clone https://github.com/ArcDent/general-search-mcp.git
-cd general-search-mcp
-npm install
-npm run list-tools   # 能列出 5 个工具就装好了
+npx -y @arcdent/gsearch --list-tools   # 能列出 6 个工具就好了
 ```
+
+`npx` 是 Node.js 自带的，会自动下载 gsearch 再运行，不用另外安装。第一次下载一般要十几秒，网慢时更久。别跳过这一步，不然客户端头一回启动时可能等不及，显示连接失败。
 
 ## 第 2 步：接入客户端
 
-下面的 `/你的路径` 换成仓库的完整路径，在仓库目录运行 `pwd` 就能看到。点开你用的客户端：
+点开你用的客户端：
 
 <details>
 <summary><b>Claude Code</b></summary>
 
 ```bash
-claude mcp add gsearch -- node /你的路径/general-search-mcp/build/index.js
+claude mcp add gsearch -- npx -y @arcdent/gsearch
 ```
 
 </details>
@@ -57,8 +57,8 @@ claude mcp add gsearch -- node /你的路径/general-search-mcp/build/index.js
 {
   "mcpServers": {
     "gsearch": {
-      "command": "node",
-      "args": ["/你的路径/general-search-mcp/build/index.js"]
+      "command": "npx",
+      "args": ["-y", "@arcdent/gsearch"]
     }
   }
 }
@@ -80,9 +80,6 @@ claude mcp add gsearch -- node /你的路径/general-search-mcp/build/index.js
 
 </details>
 
-> [!TIP]
-> Windows 上 JSON 里的路径写成 `C:/Users/...`，或者把每个反斜杠写成两个 `\\`。
-
 ## 第 3 步：试一下
 
 重启客户端，对 AI 说「搜一下今天的科技新闻」。能返回带链接的搜索结果，就说明接好了。
@@ -91,21 +88,25 @@ claude mcp add gsearch -- node /你的路径/general-search-mcp/build/index.js
 
 | 工具 | 不填 key | 填了 key |
 |:-----|:---------|:---------|
-| `search`、`extract` | 能用，每天有次数上限 | 按 Tavily 套餐的额度 |
+| `search`、`extract` | 能做普通搜索和读网页，会限速；开着 VPN 或代理时可能被拒 | 全部功能，按 Exa 和 Tavily 账户的额度 |
+| `research` | 用不了 | 按次收费，默认每次 $0.025 |
 | `scrape` | 能用，会限速；开着 VPN 或代理时可能被拒 | 按 Firecrawl 套餐的额度 |
 | `crawl`、`map` | 用不了 | 按 Firecrawl 套餐的额度 |
 
-两家都可以免费注册申请 key，免费额度以官网为准：[Tavily](https://app.tavily.com/home)、[Firecrawl](https://www.firecrawl.dev/app/api-keys)。可以只填一个。
+三家都可以免费注册申请 key，免费额度以官网为准：[Exa](https://dashboard.exa.ai/api-keys)、[Tavily](https://app.tavily.com)、[Firecrawl](https://www.firecrawl.dev/app/api-keys)。可以只填一家，也可以每家填好几个 key，用英文逗号隔开。
 
-拿到后在配置里加上 `env`。Claude Code 用户先运行 `claude mcp remove gsearch`，再在 `claude mcp add gsearch` 后面加上 `-e TAVILY_API_KEY=tvly-...` 重新添加。
+Tavily 是搜索和读网页的后备：Exa 的 key 用不了，或者有的网页它读不到时，会自动换成 Tavily，比如知乎专栏和 CSDN 主要靠它读。某一家的 key 全都用不了时，会自动改用它不带 key 的免费通道。
+
+拿到后在配置里加上 `env`。Claude Code 用户先运行 `claude mcp remove gsearch`，再在 `claude mcp add gsearch` 后面加上 `-e EXA_API_KEY=你的key` 重新添加。
 
 ```json
 {
   "mcpServers": {
     "gsearch": {
-      "command": "node",
-      "args": ["/你的路径/general-search-mcp/build/index.js"],
+      "command": "npx",
+      "args": ["-y", "@arcdent/gsearch"],
       "env": {
+        "EXA_API_KEY": "你的 Exa key",
         "TAVILY_API_KEY": "tvly-...",
         "FIRECRAWL_API_KEY": "fc-..."
       }
@@ -119,32 +120,48 @@ claude mcp add gsearch -- node /你的路径/general-search-mcp/build/index.js
 
 ## 和官方 MCP 有什么不同
 
-Tavily 和 Firecrawl 都有官方 MCP 服务器：[tavily-mcp](https://github.com/tavily-ai/tavily-mcp) 和 [firecrawl-mcp](https://github.com/firecrawl/firecrawl-mcp-server)。两个一起装功能最全，但要配两个服务；搜索、读网页、抓整站、列网址这几类工具两边各有一套，工具列表也长得多。
+Exa、Tavily 和 Firecrawl 都有官方 MCP 服务器：[exa-mcp-server](https://github.com/exa-labs/exa-mcp-server)、[tavily-mcp](https://github.com/tavily-ai/tavily-mcp) 和 [firecrawl-mcp](https://github.com/firecrawl/firecrawl-mcp-server)。一起装功能最全，但要配好几个服务；搜索、读网页这几类工具每家都有一套，工具列表也长得多。
 
-gsearch 把两边最常用的能力合成 5 个不重复的工具，一个服务、一份配置，还自带多 key 轮换和返回长度限制，免得把对话撑爆。
+gsearch 把它们最常用的能力合成 6 个不重复的工具，一个服务、一份配置，还自带多 key 轮换、一家不行自动换另一家，以及返回长度限制，免得把对话撑爆。
 
 这些需求 gsearch 不做，请直接用官方 MCP：
 
-- 让 AI 写深度调研报告
 - 让 AI 操作网页，比如点击、输入
-- 按指定字段从网页里抽取结构化数据
+- 调研时接入 Similarweb、Fiber.ai 这类付费数据源
 - 定期监控网页变化
 - 抓取页数很多的大站点：gsearch 的 `crawl` 要等全部抓完才返回，可能超过客户端的等待时间
 
 ## 常见问题
 
 **客户端里看不到 gsearch 的工具？**
-先在仓库目录运行 `npm run list-tools` 确认装好了，再检查配置里的路径是不是完整路径。改完配置要重启客户端。
+先重做一遍第 1 步，能列出 6 个工具就说明下载和运行都没问题，再检查客户端的配置。改完配置要重启客户端。
 
 **怎么确认 key 生效了？**
-看客户端的 MCP 日志，启动时有一行 `search layer: keyed (1 key)`。显示 `keyless` 就是没读到 key。
+看客户端的 MCP 日志，启动时有一行 `Exa: 1 key, Tavily: no key, Firecrawl: 1 key`。显示 `no key` 就是没读到这一家的 key。
 
 **返回的内容被截断了？**
 为了不撑爆对话，每个工具都有返回长度上限，具体数字见[工具参数](docs/tools.md)。
 
+**怎么更新？**
+不用管，每次启动都会自动用最新版。
+
+**启动时卡住，或者提示超时？**
+每次启动都要连 npm 查有没有新版，连不上就会卡住。经常连不上的话，可以装到本机：运行 `npm i -g @arcdent/gsearch`，再把配置里的启动命令换成 `gsearch`，后面不带参数，启动时就不用连 npm 了。这样不会自动更新，想更新时再运行一次这条命令。
+
+## 鹭岛书阁
+
+鹭岛书阁的资料检索不在 npm 包里，要用的话自己拉 `ludao` 分支编译：
+
+```bash
+git clone -b ludao https://github.com/ArcDent/general-search-mcp.git
+cd general-search-mcp
+npm ci
+```
+
+编译好之后怎么接入客户端、怎么打开鹭岛的工具，见[这个分支的 README](https://github.com/ArcDent/general-search-mcp/tree/ludao#-接入-mcp-客户端)。
+
 ## 更多文档
 
 - [工具参数](docs/tools.md)：每个工具的全部参数，以及返回内容的长度上限
-- [配置说明](docs/configuration.md)：全部环境变量、用 `.env` 存 key、多 key 轮换、连接自己部署的 Firecrawl
+- [配置说明](docs/configuration.md)：全部环境变量、一家不行时怎么换、多 key 轮换、用 `.env` 存 key、连接自己部署的 Firecrawl
 - [开发指南与设计取舍](CONTRIBUTING.md)：开发命令、项目结构、为什么这样设计
-- 鹭岛书阁的资料检索在 [`ludao` 分支](https://github.com/ArcDent/general-search-mcp/tree/ludao)
