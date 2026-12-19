@@ -7,6 +7,13 @@ export const JOB_ID = "job-123";
 
 export const replies = {
   scraped: { status: 200, body: { success: true, data: { markdown: "# hello", metadata: { title: "Hello", sourceURL: "https://example.com" } } } },
+  scrapeTimeout: {
+    status: 408,
+    body: {
+      success: false, code: "SCRAPE_TIMEOUT", error: "Request timed out", jobId: JOB_ID,
+      details: { state: "processing_continues", retryAfterSeconds: 5 },
+    },
+  },
   crawlStarted: { status: 200, body: { success: true, id: JOB_ID, url: `https://api.example/v2/crawl/${JOB_ID}` } },
   crawlDone: { status: 200, body: { success: true, status: "completed", completed: 1, total: 1, data: [{ markdown: "page", metadata: { sourceURL: "https://example.com" } }] } },
   paymentRequired: { status: 402, body: { success: false, error: "Payment required" } },
