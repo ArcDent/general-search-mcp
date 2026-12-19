@@ -1,7 +1,7 @@
 // Key pool rules, driven by a fake clock. Runs against the compiled build.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { KeyPool, parseRetryAfter } from "../build/keys.js";
+import { KeyPool, keyRejected, NoUsableKeyError, parseRetryAfter } from "../build/keys.js";
 
 const KEYS = ["secret-key-aaa", "secret-key-bbb", "secret-key-ccc"];
 const SEC = 1000;
@@ -65,11 +65,25 @@ test("401 disables a key for the rest of the process", async () => {
   assert.deepEqual((await call(pool)).used, [KEYS[1]]);
 });
 
-for (const status of [402, 432, 433]) {
-  test(`${status} cools a key down for 3600 seconds`, async () => {
+test("402, 432 and 433 cool a key down for 3600 seconds", async () => {
+  for (const status of [402, 432, 433]) {
     assert.deepEqual(await firstKeyAfter({ status }, [3599, 3600]), [KEYS[1], KEYS[0]]);
-  });
-}
+  }
+});
+
+test("running out of keys in one pool leaves another pool alone", async () => {
+  const [exa, tavily] = [makePool(2).pool, makePool(2).pool];
+  await call(exa, () => ({ status: 401 }));
+  assert.ok((await call(exa)).error instanceof NoUsableKeyError);
+  assert.deepEqual((await call(tavily)).used, [KEYS[0]]);
+});
+
+test("keyRejected tells key trouble from other failures", () => {
+  for (const status of [401, 402, 429, 432, 433]) assert.equal(keyRejected({}, { status }), true);
+  for (const status of [400, 403, 404, 500, 503]) assert.equal(keyRejected({}, { status }), false);
+  assert.equal(keyRejected(new NoUsableKeyError("all benched"), undefined), true);
+  assert.equal(keyRejected(new Error("socket hang up"), undefined), false);
+});
 
 test("429 with Retry-After cools down for that long, at most 86400 seconds", async () => {
   assert.deepEqual(
@@ -133,7 +147,7 @@ test("summary counts disabled and cooling keys without key text", async () => {
   const { pool } = makePool(3);
   const failures = {
     [KEYS[0]]: { status: 401 },
-    [KEYS[1]]: { status: 432 },
+    [KEYS[1]]: { status: 402 },
     [KEYS[2]]: { status: 429, retryAfterSec: 30 },
   };
   const { error } = await call(pool, (key) => failures[key]);

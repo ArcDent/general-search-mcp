@@ -1,11 +1,11 @@
 /**
- * Key pool shared by the Search Layer and the Crawl Layer.
+ * Key pool used by every engine.
  *
- * Each layer holds one pool over its configured API keys. For every tool call
- * the pool picks a key, and when the upstream rejects that key it benches it and
- * moves on to the next usable key within the same call. State lives in memory
- * only: the stdio process restarts with each client session, so a fresh process
- * starts with every key usable again.
+ * Each engine holds one pool over its own API keys, so trouble with one engine's
+ * keys never touches another engine. For every tool call the pool picks a key, and
+ * when the upstream rejects that key it benches it and moves on to the next usable
+ * key within the same call. State lives in memory only: the stdio process restarts
+ * with each client session, so a fresh process starts with every key usable again.
  */
 import type { KeyRotation } from "./config.js";
 
@@ -33,6 +33,20 @@ interface KeyState {
   strikes: number;
   /** HTTP status that last benched the key, for the summary. */
   status?: number;
+}
+
+/** No key is usable. The message names slots and statuses, never key text. */
+export class NoUsableKeyError extends Error {}
+
+/** Statuses that turn down the key itself: invalid, out of credits, or rate limited. */
+const KEY_STATUSES = [401, 402, 429, 432, 433];
+
+/** Whether a call failed because of its key, so access without that key may still work. */
+export function keyRejected(error: unknown, failure: KeyFailure | undefined): boolean {
+  return (
+    error instanceof NoUsableKeyError ||
+    (failure !== undefined && KEY_STATUSES.includes(failure.status))
+  );
 }
 
 /** Read a Retry-After header given in seconds; anything else yields undefined. */
@@ -88,7 +102,7 @@ export class KeyPool {
         if (failure.noRetry) throw error;
       }
     }
-    throw new Error(this.summary(benched));
+    throw new NoUsableKeyError(this.summary(benched));
   }
 
   /** Replace every configured key in `text` with its slot number. */
@@ -127,7 +141,8 @@ export class KeyPool {
       state.disabled = true;
       return true;
     } else if (status === 402 || status === 432 || status === 433) {
-      // Out of credits or over a plan limit: retry the key after an hour.
+      // Out of credits or over a spending limit (432 and 433 are Tavily's own codes):
+      // retry the key after an hour.
       cooldown = HOUR_MS;
     } else if (status === 429) {
       if (retryAfterSec !== undefined) {
