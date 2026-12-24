@@ -20,7 +20,7 @@ test("search asks for five results with highlights by default", async () => {
     method: "POST",
     url: "https://api.exa.ai/search",
     key: "exa-key-one",
-    body: { query: "batteries", numResults: 5, contents: { highlights: { maxCharacters: 1000 } } },
+    body: { query: "batteries", numResults: 5, contents: { highlights: { maxCharacters: 500 } } },
   }]);
 });
 
@@ -43,9 +43,9 @@ test("search passes filters through and returns Exa's reply unchanged", async ()
   };
   const body = { notices: [{ message: "First" }], results: [{ title: "Report", url, highlights: ["a"] }] };
   fake.setRoute(() => ({ status: 200, body }));
-  assert.deepEqual(await search({ ...options, text: true }), body);
+  assert.deepEqual(await search({ ...options, text: true, highlightChars: 1200 }), body);
   assert.deepEqual(fake.requests[0].body, {
-    ...options, contents: { highlights: { maxCharacters: 1000 }, text: true },
+    ...options, contents: { highlights: { maxCharacters: 1200 }, text: true },
   });
 });
 

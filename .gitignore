@@ -10,3 +10,10 @@ build/
 /TODOLIST-DONE.md
 /todolist-done/
 /openspec/
+/待办/
+/HANDOFF.md
+
+# 本机工具目录
+/.claude/
+/.agents/
+/plugins/*/.claude-plugin/types/

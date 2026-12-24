@@ -15,6 +15,12 @@ export const MAX_TEXT_CHARS = 4_000;
 /** Raw tool arguments. They use Exa's parameter names. */
 export type ToolArgs = Record<string, unknown>;
 
+/** Length of the passages per result. Clients may send null or ignore the schema's limits. */
+export function passageChars(highlightChars: unknown): number {
+  const chars = Math.trunc(Number(highlightChars)) || 500;
+  return Math.min(Math.max(chars, 100), 2000);
+}
+
 export interface SearchResult {
   title?: string;
   url: string;

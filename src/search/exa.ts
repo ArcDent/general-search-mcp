@@ -12,6 +12,7 @@ import { cleanParams, truncate, type ToolResult } from "../types.js";
 import {
   MAX_PAGE_CHARS,
   MAX_TEXT_CHARS,
+  passageChars,
   TIMEOUT_MS,
   type ReadReply,
   type SearchEngine,
@@ -21,7 +22,6 @@ import {
 } from "./engine.js";
 import { exaError, exaRequest, withKey } from "./exa-api.js";
 
-const MAX_HIGHLIGHT_CHARS = 1000;
 const HOSTED_MCP_URL = "https://mcp.exa.ai/mcp?tools=web_search_advanced_exa,web_fetch_exa";
 
 interface ContentsResponse {
@@ -61,26 +61,26 @@ async function callHosted(tool: string, args: Record<string, unknown>): Promise<
   }
 }
 
-function searchKeyed({ text, numResults = 5, ...rest }: ToolArgs): Promise<SearchReply> {
+function searchKeyed({ text, numResults = 5, highlightChars, ...rest }: ToolArgs): Promise<SearchReply> {
   const body = cleanParams({
     ...rest,
     numResults,
     contents: {
-      highlights: { maxCharacters: MAX_HIGHLIGHT_CHARS },
+      highlights: { maxCharacters: passageChars(highlightChars) },
       ...(text ? { text: true } : {}),
     },
   });
   return withKey((key) => exaRequest(key, "POST", "/search", body));
 }
 
-async function searchHosted({ text, numResults = 5, ...rest }: ToolArgs): Promise<SearchReply> {
+async function searchHosted({ text, numResults = 5, highlightChars, ...rest }: ToolArgs): Promise<SearchReply> {
   // Hosted search rejects this REST-only ranking hint.
   delete rest.objective;
   const args = cleanParams({
     ...rest,
     numResults,
     enableHighlights: true,
-    highlightsMaxCharacters: MAX_HIGHLIGHT_CHARS,
+    highlightsMaxCharacters: passageChars(highlightChars),
     ...(text ? { textMaxCharacters: MAX_TEXT_CHARS } : {}),
   });
   return JSON.parse(await callHosted("web_search_advanced_exa", args));

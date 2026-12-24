@@ -71,6 +71,14 @@ const searchTool: ToolDefinition = {
         type: "string",
         description: "Two-letter ISO 3166-1 country code to favour results from, e.g. JP.",
       },
+      highlightChars: {
+        type: "integer",
+        description:
+          "Length of the relevant passages per result, in characters. Raise it when the answer needs more context.",
+        default: 500,
+        minimum: 100,
+        maximum: 2000,
+      },
       text: {
         type: "boolean",
         description: "Also return the start of each page's full text.",

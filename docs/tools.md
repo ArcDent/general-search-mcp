@@ -31,6 +31,7 @@ gsearch 提供 6 个工具：`search`、`extract` 先用 Exa，不行再用 Tavi
 | `includeDomains`、`excludeDomains` | 不限 | 只看或排除这些域名，可以带路径，如 `github.com/nodejs` |
 | `startPublishedDate`、`endPublishedDate` | 不限 | 只要这个日期之后或之前发布的网页，格式 `YYYY-MM-DD`。没有发布日期的网页会全部去掉，所以一般把时间写进 `query` 更合适 |
 | `userLocation` | 不限 | 优先某个国家的结果，写两位国家代码，如 `JP`。只影响排序，Tavily 不用 |
+| `highlightChars` | `500` | 每条结果的相关段落给多少字符，100 到 2000。答案需要更多上下文时调大 |
 | `text` | `false` | 附上每条结果的网页正文 |
 
 ## extract
@@ -128,7 +129,7 @@ Exa 读不到的网页会交给 Tavily，两家都读不到的，连同原因列
 
 | 工具 | 上限 |
 |:-----|:-----|
-| `search` | Exa 的相关段落合计约为「条数 × 1000 字符」，按相关程度分给各条，不另外注明；Tavily 的每条约 1000 到 2000 字符。开了 `text` 时，每条结果的正文最多 4000 字符 |
+| `search` | Exa 的相关段落合计约为「条数 × `highlightChars`」，默认每条 500 字符，按相关程度分给各条，不另外注明；Tavily 的每条最多 `highlightChars` 字符。开了 `text` 时，每条结果的正文最多 4000 字符 |
 | `extract` | 每个网址最多 12000 字符 |
 | `research` | 最多 20000 字符 |
 | `scrape` | 最多 20000 字符 |

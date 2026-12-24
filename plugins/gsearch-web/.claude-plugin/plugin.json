@@ -1,0 +1,69 @@
+{
+  "name": "gsearch-web",
+  "version": "0.0.0-dev",
+  "description": "Claude Code 内置的 WebSearch 改由 gsearch 执行，WebFetch 读不到网页时自动换 gsearch 重读",
+  "author": {
+    "name": "ArcDent"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/ArcDent/general-search-mcp",
+  "engines": {
+    "claude-code": ">=2.1.355"
+  },
+  "userConfig": {
+    "numResults": {
+      "type": "number",
+      "title": "搜索结果条数",
+      "description": "每次搜索返回几条，越多越占上下文",
+      "min": 1,
+      "max": 20,
+      "default": 5
+    },
+    "highlightChars": {
+      "type": "number",
+      "title": "每条摘录长度",
+      "description": "每条结果给多少字符的原文摘录，答案常常不够用时调大",
+      "min": 100,
+      "max": 2000,
+      "default": 500
+    },
+    "fetchFallback": {
+      "type": "boolean",
+      "title": "读不到网页时换 gsearch",
+      "description": "内置 WebFetch 被网站拒绝时自动换 gsearch 重读。打开后，读网页不能再转到后台",
+      "default": true
+    },
+    "exaKey": {
+      "type": "string",
+      "title": "Exa 密钥",
+      "description": "以前配过名为 gsearch 的 MCP 时不用填。在 https://dashboard.exa.ai/api-keys 免费申请",
+      "sensitive": true,
+      "default": ""
+    },
+    "tavilyKey": {
+      "type": "string",
+      "title": "Tavily 密钥",
+      "description": "以前配过名为 gsearch 的 MCP 时不用填。在 https://app.tavily.com 免费申请",
+      "sensitive": true,
+      "default": ""
+    },
+    "firecrawlKey": {
+      "type": "string",
+      "title": "Firecrawl 密钥",
+      "description": "以前配过名为 gsearch 的 MCP 时不用填。在 https://www.firecrawl.dev/app/api-keys 免费申请",
+      "sensitive": true,
+      "default": ""
+    }
+  },
+  "mcpServers": {
+    "bundled": {
+      "command": "npx",
+      "args": ["-y", "@arcdent/gsearch"],
+      "env": {
+        "EXA_API_KEY": "${user_config.exaKey}",
+        "TAVILY_API_KEY": "${user_config.tavilyKey}",
+        "FIRECRAWL_API_KEY": "${user_config.firecrawlKey}"
+      }
+    }
+  }
+}

@@ -10,6 +10,8 @@ npm run watch        # 改代码时自动重新编译
 npm test             # 构建后运行 test/ 下的测试
 npm run list-tools   # 列出全部工具和说明
 npm run inspector    # 用 MCP Inspector 调试服务器
+
+npm run test:plugin  # 检查插件并运行它的测试，要先装好 Claude Code
 ```
 
 想让客户端直接用本地改过的代码，把启动命令换成 `node /仓库的完整路径/build/index.js`。
@@ -31,12 +33,14 @@ general-search-mcp/
 │   ├── search/research.ts  # 搜索层：research
 │   ├── search/exa-api.ts   # exa.ts 和 research.ts 共用：请求 Exa、换 key、报错
 │   └── crawl/firecrawl.ts  # 抓取层：scrape、crawl、map
+├── plugins/gsearch-web/    # Claude Code 插件：接管内置的 WebSearch 和 WebFetch
+├── .claude-plugin/         # 插件市场清单，/plugin install 从这里找插件
 ├── test/                   # node:test 测试，跑的是编译后的 build/
 ├── docs/
 │   ├── tools.md            # 工具参数
 │   ├── configuration.md    # 配置说明
 │   └── adr/                # 架构决策记录
-├── .github/workflows/      # 推 tag 后自动发版
+├── .github/workflows/      # 推代码时跑测试，推 tag 后自动发版
 ├── CONTEXT.md              # 项目术语表
 └── .env.example            # 环境变量模板
 ```
@@ -51,31 +55,36 @@ general-search-mcp/
 
 ## 发版
 
-不用改任何版本号，打一个 tag 推上去就行：
+改动提交到 `dev` 并推上去，等 [CI](https://github.com/ArcDent/general-search-mcp/actions) 通过，再把 `dev` 合并进 `main`，打 tag 推上去：
 
 ```bash
-git tag v0.2.0 main && git push origin main v0.2.0
+git switch main && git merge --no-edit dev && git tag v0.3.0 && git push --atomic origin main v0.3.0
 ```
 
-- **版本号取自 tag**，写成 `v` 加三段数字，要比上一版大。上一版是多少，用 `npm view @arcdent/gsearch version` 查。`package.json` 里的 `0.0.0-dev` 只是占位，不用动。
-- **发出去的总是本地 `main` 的最新提交**，因为命令里写明了 `main`，在别的分支上敲也一样。
-- **推上去之后**，GitHub 依次跑测试、发到 npm、建 GitHub Release，一分钟左右跑完，在 [Actions](https://github.com/ArcDent/general-search-mcp/actions) 页面看进度。用 `npx` 的人下次启动就是新版。
-- **想试试新版**，运行 `npx -y @arcdent/gsearch@latest --list-tools`，第一行就是版本号。在仓库目录里别省掉 `@latest`，不然 npm 会把它当成本地的包，报 `command not found`。
+推上去之后，GitHub 依次跑测试、备好 Release 草稿、发到 npm、公开 Release，约 2 分钟，在 [Actions](https://github.com/ArcDent/general-search-mcp/actions) 页面看进度。npm 包和 Claude Code 插件用同一个版本号一起发，只改了其中一个也一样。
 
-出了问题，看停在哪一步：
+- **版本号取自 tag**，写成 `v` 加三段数字，要比上一版大。上一版是多少，用 `npm view @arcdent/gsearch version` 查。`package.json` 和 `plugin.json` 里的 `0.0.0-dev` 只是占位，不用动。
+- **Release 说明自动生成**，取两版之间的提交标题，标题里「 - 」后面的内容会变成子列表。
+- **试没发布的插件**：`claude --plugin-dir plugins/gsearch-web`。
+- **试刚发布的 npm 包**：`npx -y @arcdent/gsearch@latest --list-tools`，第一行就是版本号。在仓库目录里别省掉 `@latest`，不然 npm 会把它当成本地的包，报 `command not found`。
+
+出了问题：
 
 | 情况 | 怎么办 |
 |:-----|:-------|
-| 没发到 npm，比如测试没过 | 修好并提交，换下一个版本号再发，比如 `v0.2.1`。只是网络出错的话，在 Actions 里点 Re-run failed jobs |
-| 发到 npm 了，没建成 GitHub Release | 在 Actions 里点 Re-run failed jobs，只会重跑没成功的这一步 |
-| 发布到 npm 报错，但 npm 上已经能查到这个版本 | npm 已经收下包，只是流程没收到成功响应。此时点 Re-run failed jobs 会因版本已存在而失败；先用 `npm view @arcdent/gsearch@<版本号> dist.integrity` 核对与本次构建产物 `package` 的 SHA-512 一致，再手动建 GitHub Release 并附上这个安装包 |
+| 只是网络出错 | 在 Actions 里点 Re-run failed jobs。已经发到 npm 的包会先核对内容，一致就跳过 |
+| 测试没过，或者代码有问题 | 在 `dev` 修好，换下一个版本号再发 |
 | 发出去的版本有问题 | 同一个版本号在 npm 上不能发第二次，修好后发下一个版本号 |
+
+不要手动建 Release：插件总是从最新 Release 的 `gsearch-web.zip` 安装，缺了这个文件就装不上。
 
 ## 设计取舍
 
 **自己实现，不代理官方 MCP。** 同时跑几家的官方 MCP，每家都要一个进程、一条 stdio 通道、一份配置。这里直接调用 Exa 和 Tavily 的 REST API、Firecrawl 的 JS SDK，工具名、参数处理和输出截断都统一。理由见 [ADR-0001](docs/adr/0001-unify-search-crawl-reimplement.md)。唯一的例外是 Exa 的免费通道走它官方托管的 MCP，因为 Exa 的接口不带 key 用不了，见 [ADR-0003](docs/adr/0003-search-layer-on-exa.md)。
 
 **先 Exa，后 Tavily，再走免费通道。** Exa 搜得更准，还能按字段抽取；Tavily 能读到不少 Exa 读不到的网页，比如知乎专栏和 CSDN。每一家最多认真回答一次，免费通道只顶替不能用的 key，所以一次调用最多等两个慢请求，各 25 秒，不会碰到不少客户端 60 秒的超时。没读到的网址才交给下一家，读到的不重复花钱。理由见 [ADR-0004](docs/adr/0004-fall-back-from-exa-to-tavily.md)，完整规则见[配置说明](docs/configuration.md#一家不行时怎么办)。
+
+**用插件接管内置工具，而不是劝模型换工具。** Claude Code 的模型习惯先用内置的 WebSearch 和 WebFetch，部分子代理也只有这两个。插件让它们背后走 gsearch，再把重复的三个 MCP 工具藏起来。WebFetch 只在读不到时才换，因为它平时返回得比 gsearch 短。理由见 [ADR-0005](docs/adr/0005-plugin-takes-over-built-in-web-tools.md)。
 
 **只保留 6 个工具。** 几家的官方服务一起装，搜索、读网页这几类工具每家都有一套。gsearch 每类只留一个，AI 选工具时不用在重复的工具之间犹豫，每轮对话带上的工具说明也更短。新能力能做成现有工具的参数，就不加新工具，比如按字段抽取是 `extract` 的 `schema` 参数。代价是不提供官方的网页交互、网页监控、付费数据源等能力，README 里写明了这些需求该用官方 MCP。
 
