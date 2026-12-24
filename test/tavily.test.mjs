@@ -57,6 +57,27 @@ test("search returns highlights, page text and ISO dates when available", async 
   ] });
 });
 
+test("search cuts each passage to highlightChars, 500 by default", async () => {
+  fake.setRoute(() => ({ status: 200, body: { results: [{ title: "Report", url, content: "x".repeat(700) }] } }));
+  for (const [args, passage] of [
+    [{}, `${"x".repeat(500)}… [truncated 200 chars]`],
+    [{ highlightChars: null }, `${"x".repeat(500)}… [truncated 200 chars]`],
+    [{ highlightChars: 1000 }, "x".repeat(700)],
+    [{ highlightChars: -1 }, `${"x".repeat(100)}… [truncated 600 chars]`],
+    [{ highlightChars: 100.5 }, `${"x".repeat(100)}… [truncated 600 chars]`],
+  ]) {
+    assert.deepEqual((await search({ query, ...args })).results[0].highlights, [passage]);
+    assert.equal("highlightChars" in fake.requests[0].body, false);
+  }
+});
+
+test("a cut never splits a character stored as two units", async () => {
+  const content = `${"x".repeat(499)}😀${"x".repeat(100)}`;
+  fake.setRoute(() => ({ status: 200, body: { results: [{ title: "Report", url, content }] } }));
+  const [passage] = (await search({ query })).results[0].highlights;
+  assert.equal(passage, `${"x".repeat(499)}… [truncated 102 chars]`);
+});
+
 test("read sends only the first 20 URLs, truncates long pages and reports each failure", async () => {
   const urls = Array.from({ length: 21 }, (_, i) => `${url}/${i}`);
   const results = [{ url: urls[0], title: "Report", raw_content: "x".repeat(12007) }];

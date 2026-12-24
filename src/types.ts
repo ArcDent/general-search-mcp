@@ -48,5 +48,7 @@ export function cleanParams(input: Record<string, unknown>): Record<string, unkn
 /** Truncate long text for readable, context-friendly tool output. */
 export function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
-  return `${text.slice(0, max)}… [truncated ${text.length - max} chars]`;
+  // An emoji or rare Chinese character takes two units; never keep only its first half.
+  const kept = text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+  return `${kept}… [truncated ${text.length - kept.length} chars]`;
 }

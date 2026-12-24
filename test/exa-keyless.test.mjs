@@ -45,13 +45,13 @@ test("free search drops objective and empty values", async () => {
     assert.equal(params.name, "web_search_advanced_exa");
     assert.deepEqual(params.arguments, {
       query: "batteries", userLocation: "JP", numResults: 5,
-      enableHighlights: true, highlightsMaxCharacters: 1000, textMaxCharacters: 4000,
+      enableHighlights: true, highlightsMaxCharacters: 1200, textMaxCharacters: 4000,
     });
     return answer(JSON.stringify({ results: [page] }));
   };
   const found = await search({
     query: "batteries", objective: "reports first", userLocation: "JP", text: true,
-    type: null, includeDomains: [], startPublishedDate: "",
+    highlightChars: 1200, type: null, includeDomains: [], startPublishedDate: "",
   });
   assert.equal(requests[0], "https://mcp.exa.ai/mcp?tools=web_search_advanced_exa,web_fetch_exa");
   assert.deepEqual(found, { results: [page] });

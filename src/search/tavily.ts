@@ -9,6 +9,7 @@ import { cleanParams, truncate } from "../types.js";
 import {
   EngineError,
   MAX_PAGE_CHARS,
+  passageChars,
   send,
   type ReadReply,
   type SearchEngine,
@@ -73,7 +74,7 @@ async function search(args: ToolArgs, free: boolean): Promise<SearchReply> {
     results: results.map((r) => ({
       title: r.title,
       url: r.url,
-      highlights: [r.content],
+      highlights: [truncate(r.content, passageChars(args.highlightChars))],
       text: r.raw_content ?? undefined,
       publishedDate: r.published_date ? new Date(r.published_date).toISOString() : undefined,
     })),
