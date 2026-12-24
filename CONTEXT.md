@@ -66,3 +66,13 @@ _Avoid_: spider, deep-crawl
 Enumerate the URLs discoverable under a site without fetching page bodies.
 Firecrawl engine.
 _Avoid_: sitemap, list-urls
+
+**Plugin**:
+The Claude Code plugin `gsearch-web`, shipped from this repository but not in the npm
+package. It connects Claude Code's built-in web tools to gsearch.
+_Avoid_: extension, mod
+
+**Takeover**:
+The Plugin answering a call the model made to a built-in tool. It always answers
+`WebSearch`; it answers `WebFetch` only for a page the built-in tool could not read.
+_Avoid_: Fallback (that is between Engines), proxy

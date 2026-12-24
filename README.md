@@ -118,6 +118,34 @@ Tavily 是搜索和读网页的后备：Exa 的 key 用不了，或者有的网�
 > [!WARNING]
 > key 只写在客户端配置里，不要发到聊天里，也不要提交到 git。
 
+## Claude Code 插件：让内置搜索直接用 gsearch
+
+Claude Code 自带 WebSearch 和 WebFetch，模型往往先用它们，想不起 gsearch。装上插件后，模型照常用内置工具，背后由 gsearch 执行：
+
+| 内置工具 | 装上插件后 |
+|:---------|:-----------|
+| WebSearch | 改由 gsearch 搜索，返回原文摘录和网址。gsearch 出错时退回内置搜索 |
+| WebFetch | 先用内置的。网站拒绝访问时自动换 gsearch 重读，比如知乎专栏 |
+
+`search`、`extract`、`scrape` 会对模型隐藏，免得两套工具并存。`research`、`crawl`、`map` 没有对应的内置工具，照常可用。
+
+在 Claude Code 里运行：
+
+```text
+/plugin install gsearch-web --marketplace ArcDent/general-search-mcp
+```
+
+安装时会弹出配置界面，可以改结果条数、摘录长度，以及要不要在读不到网页时换 gsearch。
+
+- **以前配过名为 `gsearch` 的 MCP**：插件直接用它和它的 key，密钥那几栏留空。
+- **没配过**：插件会自己启动 gsearch，把 key 填进配置界面就行，存在系统凭据里。不填也能用免费通道，会限速。
+
+装之前要知道：
+
+- 搜索会用你自己的 Exa 或 Tavily 额度。
+- 搜索不能再转到后台跑。开着「读不到网页时换 gsearch」时，读网页也一样。
+- 内网地址、IP 地址，以及带密码、令牌或签名参数的网址不会交给 gsearch。公司内部网站如果用的是普通域名，插件认不出来，介意的话在配置里关掉「读不到网页时换 gsearch」。
+
 ## 和官方 MCP 有什么不同
 
 Exa、Tavily 和 Firecrawl 都有官方 MCP 服务器：[exa-mcp-server](https://github.com/exa-labs/exa-mcp-server)、[tavily-mcp](https://github.com/tavily-ai/tavily-mcp) 和 [firecrawl-mcp](https://github.com/firecrawl/firecrawl-mcp-server)。一起装功能最全，但要配好几个服务；搜索、读网页这几类工具每家都有一套，工具列表也长得多。
@@ -143,7 +171,7 @@ gsearch 把它们最常用的能力合成 6 个不重复的工具，一个服务
 为了不撑爆对话，每个工具都有返回长度上限，具体数字见[工具参数](docs/tools.md)。
 
 **怎么更新？**
-不用管，每次启动都会自动用最新版。
+不用管，每次启动都会自动用最新版。装了 Claude Code 插件的话，运行 `claude plugin update gsearch-web@gsearch` 更新插件，它自带的 gsearch 会跟着更新。
 
 **启动时卡住，或者提示超时？**
 每次启动都要连 npm 查有没有新版，连不上就会卡住。经常连不上的话，可以装到本机：运行 `npm i -g @arcdent/gsearch`，再把配置里的启动命令换成 `gsearch`，后面不带参数，启动时就不用连 npm 了。这样不会自动更新，想更新时再运行一次这条命令。

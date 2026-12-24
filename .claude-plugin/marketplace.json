@@ -1,0 +1,16 @@
+{
+  "name": "gsearch",
+  "owner": { "name": "ArcDent" },
+  "metadata": {
+    "description": "Claude Code 内置的 WebSearch 改由 gsearch 执行，WebFetch 读不到网页时自动换 gsearch 重读"
+  },
+  "plugins": [
+    {
+      "name": "gsearch-web",
+      "source": {
+        "source": "archive",
+        "url": "https://github.com/ArcDent/general-search-mcp/releases/latest/download/gsearch-web.zip"
+      }
+    }
+  ]
+}
