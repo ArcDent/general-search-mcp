@@ -16,3 +16,4 @@ build/
 # 本机工具目录
 /.claude/
 /.agents/
+/plugins/*/.claude-plugin/types/
